@@ -21,7 +21,7 @@ jobs:
         run: cmake -S . -B build -A x64 -DRESYNTH_BUILD=$(git rev-list --count HEAD)
 
       - name: Build (engine, tests, VST3)
-        run: cmake --build build --config Release --target engine_tests resynth resynth_plugin_test Resynth_VST3 -- -m -v:minimal
+        run: cmake --build build --config Release --target engine_tests resynth_cli resynth_plugin_test Resynth_VST3 -- -m -v:minimal
 
       - name: Tests (engine, then the whole plug-in with a rendered test kick)
         run: |

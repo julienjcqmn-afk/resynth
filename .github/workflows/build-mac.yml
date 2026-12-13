@@ -18,7 +18,7 @@ jobs:
         run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DRESYNTH_BUILD=$(git rev-list --count HEAD)
 
       - name: Build (engine, tests, AU, VST3)
-        run: cmake --build build --config Release --target engine_tests resynth resynth_plugin_test Resynth_AU Resynth_VST3 -- -quiet
+        run: cmake --build build --config Release --target engine_tests resynth_cli resynth_plugin_test Resynth_AU Resynth_VST3 -- -quiet
 
       - name: Tests (engine, then the whole plug-in with a rendered test kick)
         run: |

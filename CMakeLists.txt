@@ -20,8 +20,11 @@ endif()
 add_library(resynth_engine STATIC engine/audio.cpp engine/synth.cpp engine/analyze.cpp engine/json.cpp)
 target_compile_options(resynth_engine PRIVATE ${RESYNTH_WARN})
 
-add_executable(resynth cli/resynth.cpp)
-target_link_libraries(resynth resynth_engine)
+# target name differs from the plug-in's "Resynth" beyond case: Windows file names ignore case, and the two
+# Visual Studio projects would overwrite each other. The program is still called resynth.
+add_executable(resynth_cli cli/resynth.cpp)
+set_target_properties(resynth_cli PROPERTIES OUTPUT_NAME resynth)
+target_link_libraries(resynth_cli resynth_engine)
 add_executable(engine_tests tests/engine_tests.cpp)
 target_link_libraries(engine_tests resynth_engine)
 add_executable(seedcheck tools/seedcheck.cpp)
