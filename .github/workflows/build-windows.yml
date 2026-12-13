@@ -1,0 +1,44 @@
+name: Build Windows plugin
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0   # full history: the build number is the commit count, the same on Mac and Windows
+
+      - name: Configure
+        run: cmake -S . -B build -A x64 -DRESYNTH_BUILD=$(git rev-list --count HEAD)
+
+      - name: Build (engine, tests, VST3)
+        run: cmake --build build --config Release --target engine_tests resynth resynth_plugin_test Resynth_VST3 -- -m -v:minimal
+
+      - name: Tests (engine, then the whole plug-in with a rendered test kick)
+        run: |
+          ./build/Release/engine_tests.exe
+          ./build/Release/resynth.exe render examples/kick.json "$RUNNER_TEMP/kick.wav" 33 1.5
+          "$(find build -name resynth_plugin_test.exe -type f | head -1)" "$(cygpath -w "$RUNNER_TEMP/kick.wav")"
+
+      - name: Package
+        run: |
+          VST=$(find build -type d -name "RESYNTH.vst3" -path "*Release*" | head -1)
+          mkdir -p dist/pkg && cp -R "$VST" dist/pkg/ && cp packaging/INSTALL-windows.txt dist/pkg/INSTALL.txt
+          (cd dist/pkg && 7z a -tzip ../RESYNTH-windows.zip RESYNTH.vst3 INSTALL.txt > /dev/null)
+          cp packaging/INSTALL-windows.txt dist/
+          rm -rf dist/pkg
+          echo "0.1.$(git rev-list --count HEAD)" > dist/version.txt; ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Resynth-windows
+          path: dist/

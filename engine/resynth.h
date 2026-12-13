@@ -89,9 +89,12 @@ Patch from_json(const std::string& json);  // throws std::runtime_error on malfo
 // ---------- synth ----------
 class Voice {
  public:
+  Voice() { parts_.reserve(kMaxPartials); bands_.reserve(kBands); }  // start() then never allocates
   // note: MIDI note (fractional allowed); velocity 0..1; seed varies the noise
   void start(const Patch& p, double sample_rate, double note, double velocity, uint32_t seed = 1);
   void release();                 // note-off (ignored for one-shot patches)
+  void choke();                   // fade out in 5 ms, one-shot or not (a new note in mono mode)
+  void release_after(double seconds);  // start the release after this long at the latest (preview notes)
   void kill() { active_ = false; }
   bool active() const { return active_; }
   double note() const { return note_; }
@@ -132,11 +135,16 @@ struct Analysis {
 // Progress callback gets 0..1 and returns false to cancel (analyze() then throws std::runtime_error("cancelled")).
 using Progress = std::function<bool(double)>;
 Analysis analyze(const std::vector<double>& mono, double sample_rate, const Progress& progress = {});
+// The part of a sample analyze() works on: from 1 ms before the hit to where it has died away (max 6 s),
+// DC and rumble below 12 Hz removed. Throws std::runtime_error for silence or an unusable sample rate.
+std::vector<double> trim_sample(const std::vector<double>& mono, double sample_rate);
 
 // Spectral distance between two sounds (mean dB difference on a log-frequency spectrogram, two time
 // resolutions) and the 0..100 score made from it.
 double spectral_distance(const std::vector<double>& a, const std::vector<double>& b, double sample_rate);
 double match_from_distance(double d);
+// Match (0..100) of a patch played at its root note against a sound trimmed like Analysis::trimmed.
+double match_score(const std::vector<double>& trimmed, const Patch& p, double sample_rate);
 // Diagnostics: where the synth differs from the sample (by time and frequency region), as text.
 std::string distance_report(const std::vector<double>& ref, const std::vector<double>& x, double sample_rate);
 

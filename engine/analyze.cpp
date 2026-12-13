@@ -551,10 +551,19 @@ std::string distance_report(const std::vector<double>& ref, const std::vector<do
   return out + "\n";
 }
 
+double match_score(const std::vector<double>& trimmed, const Patch& p, double sr) {
+  if (trimmed.empty()) return 0;
+  const double T = std::min(double(trimmed.size()) / sr, 2.5);
+  const std::vector<double> ref(trimmed.begin(), trimmed.begin() + long(T * sr));
+  // two renders that differ only in their random noise are this far apart; don't count that against the match
+  const auto r1 = render_note(p, sr, T, p.root_note, 1), r2 = render_note(p, sr, T, p.root_note, 2);
+  const double d0 = Distance(r1, sr)(r2);
+  return match_from_distance(std::max(0.0, Distance(ref, sr)(r1) - d0));
+}
+
 double match_from_distance(double d) { return 100.0 * std::exp(-std::max(0.0, d) / 12.0); }
 
-Analysis analyze(const std::vector<double>& mono, double sr, const Progress& progress) {
-  auto report = [&](double v) { if (progress && !progress(v)) throw std::runtime_error("cancelled"); };
+std::vector<double> trim_sample(const std::vector<double>& mono, double sr) {
   if (!(sr >= 8000 && sr <= 384000)) throw std::runtime_error("unsupported sample rate");
   double peak = 0;
   for (double v : mono) if (std::isfinite(v)) peak = std::max(peak, std::abs(v));
@@ -586,6 +595,12 @@ Analysis analyze(const std::vector<double>& mono, double sr, const Progress& pro
   }
   if (y.size() < size_t(0.01 * sr)) y.resize(size_t(0.01 * sr), 0.0);
 
+  return y;
+}
+
+Analysis analyze(const std::vector<double>& mono, double sr, const Progress& progress) {
+  auto report = [&](double v) { if (progress && !progress(v)) throw std::runtime_error("cancelled"); };
+  const std::vector<double> y = trim_sample(mono, sr);
   Analysis out;
   out.trimmed = y;
   Patch& P = out.patch;
@@ -745,6 +760,10 @@ Analysis analyze(const std::vector<double>& mono, double sr, const Progress& pro
     if (std::getenv("RESYNTH_DEBUG")) {
       for (size_t i : pk) std::fprintf(stderr, "hit candidate %.1f ms  %.1f dB\n", double(i) * step / sr * 1000, to_db(env[i] / emax));
     }
+    // only when noise, not partials, makes up the high band (a plucked string's start can look like hits too)
+    double tonal_hi = 0;
+    for (const auto& q : P.partials) if (q.ratio * F > 800) tonal_hi += q.level * q.level / 2;
+    if (tonal_hi > 0.25 * emax * emax) pk.clear();
     std::vector<size_t> hits;
     for (size_t i : pk) if (env[i] > emax * 0.5 && double(i) * step / sr < 0.06) hits.push_back(i);
     pk = hits;
@@ -776,6 +795,7 @@ Analysis analyze(const std::vector<double>& mono, double sr, const Progress& pro
     std::vector<std::vector<double>> g(kBands, std::vector<double>(size_t(Sn.frames), 0.0));
     std::vector<char> ok(static_cast<size_t>(B));
     for (int f = 0; f < Sn.frames; ++f) {
+      if ((f & 15) == 0) report(0.3 + 0.05 * pass + 0.05 * f / Sn.frames);  // lets a cancel through quickly
       const double t = Sn.time(f);
       for (int b = 0; b < B; ++b) ok[size_t(b)] = b * df >= 20 && b * df <= hi_hz;
       for (size_t i = 0; i < P.partials.size(); ++i) {
@@ -872,7 +892,11 @@ Analysis analyze(const std::vector<double>& mono, double sr, const Progress& pro
       const double top = db5.empty() ? -300 : db5[0];
       size_t e = 0;
       for (size_t i = 0; i < db5.size(); ++i) if (db5[i] > top - 60) e = i;
-      const bool cut = !db5.empty() && db5.back() > top - 40 && y.size() + 2 >= mono.size() - onset;
+      double tail = 0;  // loudness of the file's last 10 ms: still loud there = the file was cut off
+      const size_t nt = std::min(mono.size(), size_t(0.01 * sr));
+      for (size_t i = mono.size() - nt; i < mono.size(); ++i) tail += std::isfinite(mono[i]) ? mono[i] * mono[i] : 0;
+      tail = nt ? std::sqrt(tail / double(nt)) : 0;
+      const bool cut = !db5.empty() && db5.back() > top - 40 && to_db(tail) > top - 40;
       if (cut) {  // the file ends while the sound is still loud
         P.length_ms = double(y.size()) / sr * 1000; P.release_ms = 10;
       } else if (e >= 30) {
@@ -964,12 +988,7 @@ Analysis analyze(const std::vector<double>& mono, double sr, const Progress& pro
     P = apply(best);
   }
   report(0.97);
-  {
-    // two renders that differ only in their random noise are this far apart; don't count that against the match
-    const auto r1 = render_note(P, sr, T, P.root_note, 1), r2 = render_note(P, sr, T, P.root_note, 2);
-    const double d0 = Distance(r1, sr)(r2);
-    out.match = match_from_distance(std::max(0.0, dist(r1) - d0));
-  }
+  out.match = match_score(y, P, sr);
 
   // describe it
   Patch tone_only = P, noise_only = P;

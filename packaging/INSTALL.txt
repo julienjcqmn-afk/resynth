@@ -1,0 +1,27 @@
+RESYNTH: drop in a sample, get a synth that sounds like it (Apple Silicon Macs: M1, M2, M3, M4...)
+
+EASIEST INSTALL
+Quit your music app, open Terminal (Cmd+Space, type "Terminal") and paste this one line:
+
+    curl -fsSL https://jackysheitan.tailbe95bb.ts.net/hub/resynth/install.sh | bash
+
+It installs the newest version and makes Logic re-check the plug-in. No "Apple can't check it for
+malicious software" warning: that only happens with files downloaded in a browser.
+
+MANUAL INSTALL (if you got this as a download)
+1. Quit your music app.
+2. Copy RESYNTH.component to  ~/Library/Audio/Plug-Ins/Components/
+   and RESYNTH.vst3 to        ~/Library/Audio/Plug-Ins/VST3/
+   (In Finder: Go > Go to Folder..., paste the path. Create the folder if it doesn't exist.)
+3. In Terminal, remove the download block:
+      xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/RESYNTH.component ~/Library/Audio/Plug-Ins/VST3/RESYNTH.vst3
+
+USING IT
+1. Logic: create a Software Instrument track and pick AU Instruments > Jackysheitan > RESYNTH.
+   Ableton Live: drag RESYNTH (Plug-Ins > VST3 or Audio Units) onto a MIDI track.
+2. Drag a sample (WAV, AIFF, FLAC, OGG, MP3) from Finder onto the RESYNTH window, or click Load sample.
+   It listens for a few seconds and builds the sound from synth parts only: sine partials + noise bands.
+3. Original / Synth play both versions for comparison. MATCH shows how close the synth is (it updates
+   while you turn knobs). Play the root key shown under SOUND to hear the original pitch.
+4. Every knob changes the synth: pitch drop, brightness, decay, noise, clap bursts, filter, length...
+   Reset knobs puts them back where the analysis set them. The sound and sample are saved with your project.

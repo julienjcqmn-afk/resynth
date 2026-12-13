@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <locale>
 #include <string>
 #include "../engine/resynth.h"
 
@@ -93,6 +94,13 @@ int main(int argc, char** argv) {
     check(std::abs(zc(render_note(p, 48000, 1, 81), 48000) - 440) < 2, "key tracking off keeps 440 Hz");
     const Patch q = from_json(to_json(kick808()));
     check(q.partials.size() == 3 && std::abs(q.pitch_st - 20) < 1e-6 && std::abs(q.bands[12].level - 0.05) < 1e-9, "JSON round trip");
+    {  // a host whose locale writes numbers with a comma must not break saving/loading
+      struct Comma : std::numpunct<char> { char do_decimal_point() const override { return ','; } };
+      const std::locale before = std::locale::global(std::locale(std::locale::classic(), new Comma));
+      const Patch r = from_json(to_json(kick808()));
+      std::locale::global(before);
+      check(std::abs(r.partials[1].level - 0.12) < 1e-9 && std::abs(r.pitch_ms - 25) < 1e-9, "JSON ignores a comma locale");
+    }
     bool threw = false;
     try { from_json("{\"partials\": [[1, 2"); } catch (const std::exception&) { threw = true; }
     check(threw, "broken JSON is refused");

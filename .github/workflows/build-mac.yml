@@ -1,0 +1,47 @@
+name: Build Mac plugin
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  mac:
+    runs-on: macos-latest      # Apple Silicon
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0   # full history: the build number is the commit count, the same on Mac and Windows
+
+      - name: Configure
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DRESYNTH_BUILD=$(git rev-list --count HEAD)
+
+      - name: Build (engine, tests, AU, VST3)
+        run: cmake --build build --config Release --target engine_tests resynth resynth_plugin_test Resynth_AU Resynth_VST3 -- -quiet
+
+      - name: Tests (engine, then the whole plug-in with a rendered test kick)
+        run: |
+          ./build/Release/engine_tests
+          ./build/Release/resynth render examples/kick.json "$RUNNER_TEMP/kick.wav" 33 1.5
+          "$(find build -path "*MacOS*" -prune -o -name resynth_plugin_test -type f -print | head -1)" "$RUNNER_TEMP/kick.wav"
+
+      - name: Sign (ad-hoc), validate the AU like Logic does, package
+        run: |
+          AU=$(find build -name "RESYNTH.component" -path "*Release*" | head -1)
+          VST=$(find build -name "RESYNTH.vst3" -path "*Release*" | head -1)
+          codesign --force --deep -s - "$AU"; codesign --force --deep -s - "$VST"
+          mkdir -p ~/Library/Audio/Plug-Ins/Components && cp -R "$AU" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aumu Rsy1 Jksh
+          mkdir -p dist && cp -R "$AU" "$VST" dist/
+          cp packaging/INSTALL.txt dist/
+          # tar keeps the executable bits (artifact zips lose them); this is what the install command downloads
+          tar -czf RESYNTH-mac.tar.gz -C dist RESYNTH.component RESYNTH.vst3 INSTALL.txt
+          mv RESYNTH-mac.tar.gz dist/
+          echo "0.1.$(git rev-list --count HEAD)" > dist/version.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Resynth-mac
+          path: dist/

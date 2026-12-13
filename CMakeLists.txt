@@ -26,3 +26,36 @@ add_executable(engine_tests tests/engine_tests.cpp)
 target_link_libraries(engine_tests resynth_engine)
 add_executable(seedcheck tools/seedcheck.cpp)
 target_link_libraries(seedcheck resynth_engine)
+
+# ---------- plug-in (JUCE) ----------
+option(RESYNTH_PLUGIN "Build the JUCE plug-in and tools" ON)
+if(RESYNTH_PLUGIN)
+  add_subdirectory(third_party/JUCE EXCLUDE_FROM_ALL)
+  if(APPLE)
+    set(RESYNTH_FORMATS AU VST3)
+  else()
+    set(RESYNTH_FORMATS VST3)
+  endif()
+  juce_add_plugin(Resynth
+    COMPANY_NAME "Jackysheitan"
+    COMPANY_WEBSITE "https://jackysheitan.tailbe95bb.ts.net/hub/resynth/"
+    PRODUCT_NAME "RESYNTH"
+    PLUGIN_MANUFACTURER_CODE Jksh
+    PLUGIN_CODE Rsy1
+    FORMATS ${RESYNTH_FORMATS}
+    IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE
+    VST3_CATEGORIES Instrument Synth
+    AU_MAIN_TYPE kAudioUnitType_MusicDevice
+    COPY_PLUGIN_AFTER_BUILD FALSE)
+  target_sources(Resynth PRIVATE plugin/Processor.cpp plugin/Editor.cpp)
+  target_compile_definitions(Resynth PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+  target_link_libraries(Resynth PRIVATE resynth_engine juce::juce_audio_utils juce::juce_audio_formats
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+  # screenshot + smoke test of the plug-in (load a sample, analyse, play notes, save/restore state, render the window)
+  juce_add_console_app(resynth_plugin_test PRODUCT_NAME "resynth_plugin_test")
+  target_sources(resynth_plugin_test PRIVATE tools/plugin_test.cpp plugin/Processor.cpp plugin/Editor.cpp)
+  target_compile_definitions(resynth_plugin_test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
+    JucePlugin_Name="RESYNTH" JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0 JucePlugin_IsMidiEffect=0)
+  target_link_libraries(resynth_plugin_test PRIVATE resynth_engine juce::juce_audio_utils juce::juce_audio_formats)
+endif()

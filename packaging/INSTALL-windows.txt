@@ -1,0 +1,21 @@
+RESYNTH: drop in a sample, get a synth that sounds like it (Windows 10/11, 64-bit, VST3)
+
+INSTALL
+1. Close your music app (FL Studio, Ableton, Reaper, Studio One, Cubase...).
+2. Unzip RESYNTH-windows.zip and move the RESYNTH.vst3 folder to
+      C:\Program Files\Common Files\VST3\
+   (paste that path into File Explorer's address bar; Windows asks for permission to copy there).
+3. Open your music app and let it scan for new plug-ins
+   (FL Studio: Options > Manage plugins > Find more plugins).
+
+Windows may say "Windows protected your PC" for files from the internet: click More info > Run anyway.
+It only means the plug-in isn't signed with a paid certificate.
+
+USING IT
+1. Load RESYNTH as an instrument on a MIDI / instrument track.
+2. Drag a sample (WAV, AIFF, FLAC, OGG, MP3) onto the RESYNTH window, or click Load sample.
+   It listens for a few seconds and builds the sound from synth parts only: sine partials + noise bands.
+3. Original / Synth play both versions for comparison. MATCH shows how close the synth is (it updates
+   while you turn knobs). Play the root key shown under SOUND to hear the original pitch.
+4. Every knob changes the synth: pitch drop, brightness, decay, noise, clap bursts, filter, length...
+   Reset knobs puts them back where the analysis set them. The sound and sample are saved with your project.

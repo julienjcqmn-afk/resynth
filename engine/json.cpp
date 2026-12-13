@@ -1,8 +1,9 @@
 // Patch <-> JSON. A tiny parser for exactly what to_json writes (objects, arrays, numbers, booleans, strings).
 #include <cctype>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
+#include <iomanip>
+#include <locale>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -13,11 +14,13 @@ namespace resynth {
 
 namespace {
 
+// numbers always with a '.' (snprintf/strtod follow the host's locale, which may use ',')
 std::string num(double v) {
   if (!std::isfinite(v)) v = 0;
-  char b[32];
-  std::snprintf(b, sizeof b, "%.6g", v);
-  return b;
+  std::ostringstream o;
+  o.imbue(std::locale::classic());
+  o << std::setprecision(9) << v;
+  return o.str();
 }
 
 struct Value {
@@ -82,11 +85,13 @@ class Parser {
     } else if (s_.compare(i_, 4, "null") == 0) {
       i_ += 4;
     } else {
-      const char* start = s_.c_str() + i_;
-      char* end = nullptr;
-      v.n = std::strtod(start, &end);
-      if (end == start) fail("bad value");
-      i_ += size_t(end - start); v.kind = Value::Num;
+      size_t j = i_;
+      while (j < s_.size() && j - i_ < 40 && (std::isdigit(static_cast<unsigned char>(s_[j])) || s_[j] == '-' || s_[j] == '+' ||
+                                              s_[j] == '.' || s_[j] == 'e' || s_[j] == 'E')) ++j;
+      std::istringstream in(s_.substr(i_, j - i_));
+      in.imbue(std::locale::classic());
+      if (j == i_ || !(in >> v.n) || !in.eof()) fail("bad value");
+      i_ = j; v.kind = Value::Num;
     }
     return v;
   }

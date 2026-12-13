@@ -20,6 +20,17 @@ bool Patch::has_noise() const {
 }
 
 static double db(double v) { return std::pow(10.0, v / 20.0); }
+
+// sin(ph) for ph in [0, 2pi): folded to [-pi/2, pi/2], odd Taylor series to x^11 (error < 6e-8, -145 dB);
+// several times faster than std::sin, which matters with 32 partials x 16 voices
+static inline double fast_sin(double ph) {
+  constexpr double pi = 3.141592653589793, half = 1.5707963267948966;
+  double x = ph > pi ? ph - 2 * pi : ph;
+  if (x > half) x = pi - x;
+  else if (x < -half) x = -pi - x;
+  const double x2 = x * x;
+  return x * (1 + x2 * (-1.0 / 6 + x2 * (1.0 / 120 + x2 * (-1.0 / 5040 + x2 * (1.0 / 362880 + x2 * (-1.0 / 39916800))))));
+}
 static double per_sample_decay(double seconds_to_60db, double sr) {
   return std::exp(-kLn1000 / std::max(1e-4, seconds_to_60db * sr));
 }
@@ -89,6 +100,17 @@ void Voice::release() {
   if (!one_shot_) released_ = true;
 }
 
+void Voice::release_after(double seconds) {
+  const long long n = std::max<long long>(1, (long long)(seconds * sr_));
+  if (!length_ || n < length_) length_ = n;
+}
+
+void Voice::choke() {
+  if (!active_) return;
+  released_ = true;
+  rel_dec_ = std::min(rel_dec_, std::exp(-kLn1000 / std::max(1.0, 0.005 * sr_)));
+}
+
 void Voice::render(float* out, int n) {
   if (!active_) return;
   constexpr int kBlock = 128;
@@ -110,7 +132,7 @@ void Voice::render(float* out, int n) {
         if (s.att_pos < s.att_len) env *= double(s.att_pos++) / s.att_len;
         else s.amp *= s.dec;
         const double inc = s.inc * fm[i];
-        if (inc < 3.08) tone[i] += s.gain * env * std::sin(s.phase);  // above Nyquist: silent
+        if (inc < 3.08) tone[i] += s.gain * env * fast_sin(s.phase);  // above Nyquist: silent
         s.phase += inc;
         if (s.phase > kTwoPi) s.phase -= kTwoPi;
       }
